@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import { projectsForReport } from "@/lib/projects";
 import { requireAdmin, requireAdminOrRedirect } from "@/lib/auth";
 import { formatCzk, minutesToCzk, minutesToHours } from "@/lib/format";
 import { getJiraBaseUrl } from "@/lib/jira";
@@ -59,7 +60,7 @@ export default async function ReportDetailPage({
   });
   if (!report) notFound();
 
-  const projects = await prisma.project.findMany({ orderBy: { sortOrder: "asc" } });
+  const projects = await projectsForReport(report.id);
   const jiraBaseUrl = getJiraBaseUrl();
   const editable = report.status === "draft";
   const mergeTargets: MergeTarget[] = report.items.map((it) => ({

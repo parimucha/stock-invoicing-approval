@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { projectsForReport } from "@/lib/projects";
 import { formatCzk, minutesToCzk, minutesToHours } from "@/lib/format";
 import { getJiraBaseUrl } from "@/lib/jira";
 import { reopenReview, saveReviewerNote, signOff } from "./actions";
@@ -36,7 +37,7 @@ export default async function ReviewPage({
     report.status = "under_review";
   }
 
-  const projects = await prisma.project.findMany({ orderBy: { sortOrder: "asc" } });
+  const projects = await projectsForReport(report.id);
   const exportPresets = await prisma.exportPreset.findMany({
     orderBy: { name: "asc" },
   });

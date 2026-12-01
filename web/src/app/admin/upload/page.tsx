@@ -23,6 +23,17 @@ async function uploadReport(formData: FormData) {
 
   const parsed = parseUploadReport(JSON.parse(text));
 
+  // Only active projects are assignable on a new upload; a suggestion for a
+  // retired (or unknown) project just leaves the item Unassigned.
+  const activeIds = new Set(
+    (await prisma.project.findMany({ where: { active: true }, select: { id: true } })).map(
+      (p) => p.id,
+    ),
+  );
+  for (const i of parsed.items) {
+    i.suggested_projects = i.suggested_projects.filter((pid) => activeIds.has(pid));
+  }
+
   const existing = await prisma.report.findUnique({ where: { label: parsed.label } });
   if (existing) {
     if (existing.status === "under_review" || existing.status === "approved") {

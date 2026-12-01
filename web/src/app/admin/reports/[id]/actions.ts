@@ -3,6 +3,7 @@
 import { notFound } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { assertAssignableProjects } from "@/lib/projects";
 import { requireAdmin } from "@/lib/auth";
 import { fetchLifetimeMinutesForKeys } from "@/lib/productive";
 import { fetchJiraStatusesForKeys } from "@/lib/jira";
@@ -211,15 +212,7 @@ export async function addItem(formData: FormData) {
     .map(String)
     .filter(Boolean);
 
-  if (projectIds.length > 0) {
-    const known = await prisma.project.findMany({
-      where: { id: { in: projectIds } },
-      select: { id: true },
-    });
-    if (known.length !== new Set(projectIds).size) {
-      throw new Error("Unknown project id submitted.");
-    }
-  }
+  await assertAssignableProjects(report.id, projectIds);
 
   await prisma.reportItem.create({
     data: {
@@ -291,10 +284,7 @@ export async function updateItemGroup(formData: FormData) {
     // "Unassigned" — drop the suggestion, item lands in the Unassigned bucket.
     nextSuggested = [];
   } else {
-    const project = await prisma.project.findUnique({
-      where: { id: groupProjectId },
-    });
-    if (!project) throw new Error("Unknown project id.");
+    await assertAssignableProjects(report.id, [groupProjectId]);
     nextSuggested = [groupProjectId];
   }
 

@@ -66,8 +66,8 @@ approving.
 Rows:
 
 - **Unassigned + one row per project** (Czech / French / German / Slovak
-  Pimcore, SAP Spirit - general, and the four country-specific SAP Spirit
-  variants) — per-project totals from approved items. Items assigned to
+  Pimcore, SAP Spirit - DE, BTP MD Clarity — plus any retired project an
+  older report still uses) — per-project totals from approved items. Items assigned to
   multiple projects are split evenly.
 - **Total** — sum of approved worked minutes.
 - **Approval breakdown bar** — at-a-glance stacked bar of all logged

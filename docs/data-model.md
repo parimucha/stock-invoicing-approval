@@ -23,24 +23,27 @@ without a schema rewrite.
 
 Fixed list, seeded by [`web/prisma/seed.ts`](../web/prisma/seed.ts):
 
-| id               | name                 |
-|------------------|----------------------|
-| `czech_pimcore`  | Czech Pimcore        |
-| `french_pimcore` | French Pimcore       |
-| `german_pimcore` | German Pimcore       |
-| `slovak_pimcore` | Slovak Pimcore       |
-| `sap_spirit`     | SAP Spirit - general |
-| `sap_spirit_cz`  | SAP Spirit - CZ      |
-| `sap_spirit_sk`  | SAP Spirit - SK      |
-| `sap_spirit_fr`  | SAP Spirit - FR      |
-| `sap_spirit_de`  | SAP Spirit - DE      |
+| id               | name                 | active |
+|------------------|----------------------|--------|
+| `czech_pimcore`  | Czech Pimcore        | yes    |
+| `french_pimcore` | French Pimcore       | yes    |
+| `german_pimcore` | German Pimcore       | yes    |
+| `slovak_pimcore` | Slovak Pimcore       | yes    |
+| `sap_spirit`     | SAP Spirit - general | no     |
+| `sap_spirit_cz`  | SAP Spirit - CZ      | no     |
+| `sap_spirit_sk`  | SAP Spirit - SK      | no     |
+| `sap_spirit_fr`  | SAP Spirit - FR      | no     |
+| `sap_spirit_de`  | SAP Spirit - DE      | yes    |
+| `btp_md_clarity` | BTP MD Clarity       | yes    |
 
-The four `sap_spirit_*` country variants are reviewer-only buckets — every
-`SAPS-*` ticket is routed to `sap_spirit` (general) at ingest, and the
-reviewer reassigns to a country variant on the report page when needed.
+`active = false` retires a project without deleting it: older reports still
+reference it, so it keeps rendering (and stays assignable) on any report that
+already uses it, but it is not offered on other reports and is stripped from
+ingest suggestions on upload. See [`web/src/lib/projects.ts`](../web/src/lib/projects.ts).
+`SAPS-*` tickets arrive Unassigned and the reviewer picks a bucket.
 
-Never created through the UI. To add another project, edit the seed and
-re-run `npm run db:seed`.
+Never created through the UI. To add or retire a project, add a migration and
+mirror it in the seed.
 
 ### `Report`
 
@@ -179,6 +182,7 @@ Migrations live in `web/prisma/migrations/`. Since the initial schema
 | `20260507_add_total_worked_minutes`             | `ReportItem.totalWorkedMinutes` (nullable INT)      |
 | `20260518_add_client_table`                     | `Client` (id, name, magicToken, createdAt); seeded with one "Stock" row |
 | `20260518_add_client_table`                     | new `Client` table (id, name, magicToken, createdAt) |
+| `20261201_retire_sap_spirit_add_btp_md_clarity` | `Project.active`; retires four SAP Spirit rows, adds BTP MD Clarity |
 
 Vercel runs `prisma migrate deploy` as part of every `build` — see
 [deployment.md](deployment.md).

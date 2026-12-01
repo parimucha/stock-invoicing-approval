@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { projectsForReport } from "@/lib/projects";
 import { getJiraBaseUrl } from "@/lib/jira";
 import { toExportInput, type ExportPresetConfig } from "@/lib/invoice-export";
 import { ExportPresetBuilder } from "./ExportPresetBuilder";
@@ -20,7 +21,7 @@ export default async function ExportPresetsPage({
   if (!report) notFound();
 
   const [projects, presetRows] = await Promise.all([
-    prisma.project.findMany({ orderBy: { sortOrder: "asc" } }),
+    projectsForReport(report.id),
     prisma.exportPreset.findMany({ orderBy: { name: "asc" } }),
   ]);
 
