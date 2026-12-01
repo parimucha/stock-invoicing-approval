@@ -3,11 +3,11 @@ import type { NextConfig } from "next";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The repo root has its own package.json + node_modules (for an unrelated
-// MCP server), which confuses Turbopack's workspace inference locally —
-// it walks up from web/, hits the parent's node_modules first, and can't
-// find tailwindcss. Pinning the workspace root keeps Turbopack resolution
-// inside web/. __dirname isn't reliably defined when Next loads .ts
+// Pin Turbopack's workspace root to web/. The repo root used to carry its
+// own package.json + node_modules, which made Turbopack walk up from web/,
+// resolve against the parent's node_modules and fail to find tailwindcss.
+// The root no longer has one, but any stray lockfile/package.json above
+// web/ would bring the problem back — keep the pin. __dirname isn't reliably defined when Next loads .ts
 // configs as ESM, so derive from import.meta.url.
 //
 // Do NOT also set `outputFileTracingRoot` here — on Vercel (Root Directory
