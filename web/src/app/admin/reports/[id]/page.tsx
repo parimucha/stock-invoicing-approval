@@ -6,6 +6,7 @@ import { projectsForReport } from "@/lib/projects";
 import { requireAdmin, requireAdminOrRedirect } from "@/lib/auth";
 import { formatCzk, minutesToCzk, minutesToHours } from "@/lib/format";
 import { getJiraBaseUrl } from "@/lib/jira";
+import { previouslyInvoicedMinutesByKey } from "@/lib/invoiced-history";
 import { PendingButton } from "@/components/PendingButton";
 import { ConfirmForm } from "@/components/ConfirmForm";
 import { PmShareIndicator } from "@/components/PmShareIndicator";
@@ -62,6 +63,11 @@ export default async function ReportDetailPage({
 
   const projects = await projectsForReport(report.id);
   const jiraBaseUrl = getJiraBaseUrl();
+  const previousMinutesByKey = await previouslyInvoicedMinutesByKey({
+    id: report.id,
+    periodStart: report.periodStart,
+    jiraKeys: report.items.flatMap((i) => (i.jiraKey ? [i.jiraKey] : [])),
+  });
   const editable = report.status === "draft";
   const mergeTargets: MergeTarget[] = report.items.map((it) => ({
     id: it.id,
@@ -206,18 +212,23 @@ export default async function ReportDetailPage({
         <div>
           <h3 className="text-xs font-medium text-neutral-700 mb-1">Lifetime totals</h3>
           <p className="text-xs text-neutral-500 mb-2">
-            Pulls each JIRA ticket's total worked time across all of Stock's
-            history from Productive and updates the "h total" reference shown
-            on every JIRA item. Safe to re-run — only that one field changes.
+            Pulls each JIRA ticket&apos;s total logged time from Productive,
+            counting only entries dated on or before this report&apos;s period
+            end, and updates the &ldquo;h logged in total&rdquo; line on every
+            JIRA item. Safe to re-run — only that one field changes.
           </p>
           <RefreshTotalsButton reportId={report.id} />
         </div>
         <div className="pt-3 border-t border-neutral-100">
-          <h3 className="text-xs font-medium text-neutral-700 mb-1">JIRA statuses</h3>
+          <h3 className="text-xs font-medium text-neutral-700 mb-1">
+            JIRA statuses &amp; estimates
+          </h3>
           <p className="text-xs text-neutral-500 mb-2">
-            Pulls the current status of every JIRA-linked ticket from
-            Atlassian and updates the status badge shown on each item. Safe
-            to re-run — only that one field changes.
+            Pulls the current status and original estimate of every
+            JIRA-linked ticket from Atlassian (a parent without its own
+            estimate uses its subtasks&apos; total). Safe to re-run — only
+            those two fields change, and an estimate removed in JIRA keeps its
+            last known value here.
           </p>
           <RefreshStatusesButton reportId={report.id} />
         </div>
@@ -439,6 +450,7 @@ export default async function ReportDetailPage({
         mergeTargets={mergeTargets}
         hourlyRateCzk={rate}
         projects={projects.map((p) => ({ id: p.id, name: p.name }))}
+        previousMinutesByKey={previousMinutesByKey}
       />
 
       {report.reviewerNote && (

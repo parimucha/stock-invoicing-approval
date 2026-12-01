@@ -21,7 +21,7 @@ export function RefreshStatusesButton({ reportId }: Props) {
         disabled={pending}
         className="border border-neutral-300 rounded px-3 py-1.5 text-sm hover:bg-neutral-50 disabled:opacity-60"
       >
-        {pending ? "Refreshing from JIRA…" : "Refresh JIRA statuses"}
+        {pending ? "Refreshing from JIRA…" : "Refresh JIRA statuses & estimates"}
       </button>
       {state && <ResultText state={state} />}
     </form>
@@ -39,7 +39,11 @@ function ResultText({ state }: { state: RefreshStatusesResult }) {
   if (state.keysQueried === 0) {
     return <span className="text-xs text-neutral-500">No JIRA items in this report.</span>;
   }
-  const parts = [`${state.updated} updated`, `${state.unchanged} already current`];
+  const parts = [
+    `${state.updated} statuses updated`,
+    `${state.estimatesUpdated} estimates updated`,
+    `${state.unchanged} already current`,
+  ];
   if (state.missingFromJira > 0) {
     parts.push(`${state.missingFromJira} not in JIRA`);
   }

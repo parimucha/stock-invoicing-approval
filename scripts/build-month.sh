@@ -54,7 +54,7 @@ node scripts/pull-productive-entries.js "$DEAL" 2025-01-01 "$WIDE_BEFORE" "$DIR/
 echo "── 3. JIRA issues"
 node scripts/pull-jira-issues.js "$DIR/raw/jira-issues.json" --from-entries "$DIR/raw/productive-entries.json"
 echo "── 4. Lifetime totals"
-node scripts/pull-productive-totals.js "$COMPANY" "$DIR/raw/productive-totals.json" 2>&1 | tail -1
+node scripts/pull-productive-totals.js --before "$END" "$COMPANY" "$DIR/raw/productive-totals.json" 2>&1 | tail -1
 echo "── 5. Build report"
 node scripts/build-report.js "$DIR" "$START" "$END" "$BUDGET"
 

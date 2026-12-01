@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Approval, Project, ReportItem } from "@prisma/client";
 
-import { formatCzk, minutesToCzk, minutesToHours, secondsToHours, diffHours } from "@/lib/format";
-import { BudgetBar } from "@/components/BudgetBar";
+import { formatCzk, minutesToCzk, minutesToHours } from "@/lib/format";
+import { TicketProgress } from "@/components/TicketProgress";
 import { JiraLink } from "@/components/JiraLink";
 import { JiraStatusBadge } from "@/components/JiraStatusBadge";
 import { saveItem } from "./actions";
@@ -22,6 +22,8 @@ type Props = {
   assigned: string[];
   onAssignedChange: (next: string[]) => void;
   hourlyRateCzk: number | null;
+  /** Minutes invoiced on earlier approved reports for this JIRA key. */
+  previousMinutes: number;
 };
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -44,6 +46,7 @@ export function ItemCard({
   assigned,
   onAssignedChange,
   hourlyRateCzk,
+  previousMinutes,
 }: Props) {
   const itemCost = minutesToCzk(item.workedMinutes, hourlyRateCzk);
   const [comment, setComment] = useState(item.reviewerComment ?? "");
@@ -182,35 +185,29 @@ export function ItemCard({
           )}
         </div>
 
-        <div className="text-right text-sm shrink-0 w-44 md:w-52">
+        <div className="text-right text-sm shrink-0 w-48 md:w-56">
+          <div className="text-[10px] font-medium uppercase tracking-wider text-neutral-400">
+            This month
+          </div>
           <div className="font-semibold whitespace-nowrap">
-            {minutesToHours(item.workedMinutes)} h worked
+            {minutesToHours(item.workedMinutes)} h
           </div>
           {itemCost != null && (
             <div className="text-xs text-neutral-600 whitespace-nowrap">
               {formatCzk(itemCost)}
             </div>
           )}
-          <BudgetBar
-            workedMinutes={item.workedMinutes}
-            estimatedSeconds={item.estimatedSeconds}
-            className="mt-1.5"
-          />
-          <div className="text-xs text-neutral-500 mt-1 whitespace-nowrap">
-            est {secondsToHours(item.estimatedSeconds)} · Δ{" "}
-            {diffHours(item.estimatedSeconds, item.workedMinutes)}
-          </div>
-          {item.totalWorkedMinutes != null && item.jiraKey && (
-            <div
-              className="mt-2 pt-2 border-t border-dashed border-neutral-300/80 whitespace-nowrap"
-              title="Total worked on this JIRA ticket across all months"
-            >
-              <div className="text-[10px] font-medium uppercase tracking-wider text-neutral-400">
-                Lifetime
+          {item.jiraKey && (
+            <div className="mt-2 pt-2 border-t border-dashed border-neutral-300/80">
+              <div className="text-[10px] font-medium uppercase tracking-wider text-neutral-400 mb-0.5">
+                Whole ticket
               </div>
-              <div className="text-xs text-neutral-600">
-                {minutesToHours(item.totalWorkedMinutes)} h total
-              </div>
+              <TicketProgress
+                workedMinutes={item.workedMinutes}
+                previousMinutes={previousMinutes}
+                estimatedSeconds={item.estimatedSeconds}
+                totalWorkedMinutes={item.totalWorkedMinutes}
+              />
             </div>
           )}
         </div>

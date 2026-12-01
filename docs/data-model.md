@@ -70,8 +70,8 @@ project-management (`source = project_management`, no JIRA key).
 |--------------------|-------------------------------------------------------|
 | `summary`          | for JIRA items the JIRA summary; for PM items synthesized from Productive notes. Editable (PM only) via admin. |
 | `workedMinutes`    | sum of Productive time entries in this bucket (the invoiced month) |
-| `totalWorkedMinutes` | lifetime minutes on this JIRA key across all Stock months/deals. Reference only — not used for invoicing. Set at ingest from `pull-productive-totals.js`; nullable for PM items, manually-added items, and reports built before the totals pull existed. |
-| `estimatedSeconds` | JIRA `timeoriginalestimate`, nullable                 |
+| `totalWorkedMinutes` | lifetime minutes on this JIRA key across all Stock deals, counting entries dated on or before the report's `periodEnd`. Reference only — not used for invoicing. Set at ingest from `pull-productive-totals.js --before <periodEnd>`, or by the admin "Refresh lifetime totals" button; nullable for PM items, manually-added items, and reports built before the totals pull existed. Reports pulled before 2026-12 have no cut-off until refreshed. |
+| `estimatedSeconds` | JIRA `timeoriginalestimate` (ingest); the admin "Refresh JIRA statuses & estimates" button updates it, falling back to `aggregatetimeoriginalestimate` for parents without their own estimate. Nullable |
 | `jiraIssuetype / Status / Labels` | cached JIRA metadata from ingest time  |
 | `parentKey / parentSummary`       | JIRA parent, for context and mapping   |
 | `pmNotes`          | concatenated raw Productive note text for PM items    |
@@ -80,6 +80,12 @@ project-management (`source = project_management`, no JIRA key).
 | `suggestedProjects`| ingest-time project ids; used by "Reset" to restore  |
 | `approval`         | enum: `pending` / `approved` / `rejected`            |
 | `reviewerComment`  | per-item note from Stock                              |
+
+"Previously invoiced" minutes per JIRA key (the grey segment on the review
+card) are not stored: they are computed on page load from approved,
+non-internal items on earlier reports whose status is `approved`, one
+report per month (see
+`web/src/lib/invoiced-history.ts`).
 
 ### `ProjectAssignment`
 

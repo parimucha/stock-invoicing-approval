@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { assertAssignableProjects } from "@/lib/projects";
 import { requireAdmin } from "@/lib/auth";
 import { fetchLifetimeMinutesForKeys } from "@/lib/productive";
-import { fetchJiraStatusesForKeys } from "@/lib/jira";
+import { fetchJiraIssuesForKeys } from "@/lib/jira";
 
 export type RefreshTotalsResult =
   | {
@@ -22,6 +22,7 @@ export type RefreshStatusesResult =
   | {
       ok: true;
       updated: number;
+      estimatesUpdated: number;
       unchanged: number;
       missingFromJira: number;
       keysQueried: number;
@@ -338,8 +339,9 @@ export async function updateItemSummary(formData: FormData) {
 }
 
 // Refreshes lifetime totals for every JIRA-linked item in a report by
-// hitting Productive directly. Only ReportItem.totalWorkedMinutes is
-// touched — everything the admin or reviewer has edited is left alone.
+// hitting Productive directly, counting only entries dated on or before the
+// report's period end. Only ReportItem.totalWorkedMinutes is touched —
+// everything the admin or reviewer has edited is left alone.
 export async function refreshLifetimeTotals(
   _prev: RefreshTotalsResult | null,
   formData: FormData,
@@ -348,6 +350,12 @@ export async function refreshLifetimeTotals(
     await requireAdmin();
     const reportId = Number(formData.get("reportId"));
     if (!reportId) return { ok: false, error: "Missing report id." };
+
+    const reportPeriod = await prisma.report.findUnique({
+      where: { id: reportId },
+      select: { periodEnd: true },
+    });
+    if (!reportPeriod) return { ok: false, error: "Report not found." };
 
     const items = await prisma.reportItem.findMany({
       where: { reportId, source: "jira", jiraKey: { not: null } },
@@ -358,7 +366,10 @@ export async function refreshLifetimeTotals(
       return { ok: true, updated: 0, unchanged: 0, missingFromProductive: 0, keysQueried: 0 };
     }
 
-    const totalsByKey = await fetchLifetimeMinutesForKeys(jiraKeys);
+    const totalsByKey = await fetchLifetimeMinutesForKeys(
+      jiraKeys,
+      reportPeriod.periodEnd.toISOString().slice(0, 10),
+    );
 
     let updated = 0;
     let unchanged = 0;
@@ -411,9 +422,11 @@ export async function refreshLifetimeTotals(
   }
 }
 
-// Refreshes the JIRA status text for every JIRA-linked item by hitting the
-// Atlassian REST API directly. Only ReportItem.jiraStatus is touched — admin
-// and reviewer edits stay put.
+// Refreshes the JIRA status and original estimate for every JIRA-linked item
+// by hitting the Atlassian REST API directly. Only ReportItem.jiraStatus and
+// ReportItem.estimatedSeconds are touched — admin and reviewer edits stay put.
+// An estimate is only overwritten when JIRA returns one; a ticket whose
+// estimate was cleared keeps the last known value rather than going blank.
 export async function refreshJiraStatuses(
   _prev: RefreshStatusesResult | null,
   formData: FormData,
@@ -425,42 +438,58 @@ export async function refreshJiraStatuses(
 
     const items = await prisma.reportItem.findMany({
       where: { reportId, source: "jira", jiraKey: { not: null } },
-      select: { id: true, jiraKey: true, jiraStatus: true },
+      select: { id: true, jiraKey: true, jiraStatus: true, estimatedSeconds: true },
     });
     const jiraKeys = [...new Set(items.map((i) => i.jiraKey).filter((k): k is string => !!k))];
     if (jiraKeys.length === 0) {
-      return { ok: true, updated: 0, unchanged: 0, missingFromJira: 0, keysQueried: 0 };
+      return {
+        ok: true,
+        updated: 0,
+        estimatesUpdated: 0,
+        unchanged: 0,
+        missingFromJira: 0,
+        keysQueried: 0,
+      };
     }
 
-    const statusByKey = await fetchJiraStatusesForKeys(jiraKeys);
+    const issueByKey = await fetchJiraIssuesForKeys(jiraKeys);
 
     let unchanged = 0;
     let missingFromJira = 0;
-    const updates: Array<{ id: number; status: string }> = [];
+    let statusesUpdated = 0;
+    let estimatesUpdated = 0;
+    const updates: Array<{
+      id: number;
+      data: { jiraStatus?: string; estimatedSeconds?: number };
+    }> = [];
 
     for (const item of items) {
       const key = item.jiraKey;
       if (!key) continue;
-      const status = statusByKey.get(key);
-      if (status == null) {
+      const issue = issueByKey.get(key);
+      if (!issue) {
         missingFromJira += 1;
         continue;
       }
-      if (item.jiraStatus === status) {
+      const data: { jiraStatus?: string; estimatedSeconds?: number } = {};
+      if (issue.status != null && issue.status !== item.jiraStatus) {
+        data.jiraStatus = issue.status;
+        statusesUpdated += 1;
+      }
+      if (issue.estimateSeconds != null && issue.estimateSeconds !== item.estimatedSeconds) {
+        data.estimatedSeconds = issue.estimateSeconds;
+        estimatesUpdated += 1;
+      }
+      if (Object.keys(data).length === 0) {
         unchanged += 1;
         continue;
       }
-      updates.push({ id: item.id, status });
+      updates.push({ id: item.id, data });
     }
 
     if (updates.length > 0) {
       await prisma.$transaction(
-        updates.map((u) =>
-          prisma.reportItem.update({
-            where: { id: u.id },
-            data: { jiraStatus: u.status },
-          }),
-        ),
+        updates.map((u) => prisma.reportItem.update({ where: { id: u.id }, data: u.data })),
       );
     }
 
@@ -473,7 +502,8 @@ export async function refreshJiraStatuses(
 
     return {
       ok: true,
-      updated: updates.length,
+      updated: statusesUpdated,
+      estimatesUpdated,
       unchanged,
       missingFromJira,
       keysQueried: jiraKeys.length,

@@ -125,23 +125,29 @@ different rates.
 
 ## Refresh from upstream
 
-Two non-destructive buttons above the invoice preview. Both touch a
-single field each — admin/reviewer edits are untouched.
+Two non-destructive buttons above the invoice preview. Each touches only
+its own fields — admin/reviewer edits are untouched.
 
-- **Refresh lifetime totals** — hits Productive directly for every
-  JIRA-linked item, recomputes the lifetime "X h total" reference shown
-  next to each item's monthly hours. Targeted by JIRA key (one query per
-  key, 8-way concurrency, bounded so it fits a Hobby 10s budget for a
-  typical 30–100-key report). Requires the `PRODUCTIVE_*` env vars; if
-  not set, the button surfaces a config error when clicked.
-- **Refresh JIRA statuses** — hits the Atlassian REST API for every
-  JIRA-linked item (batched JQL `key in (…)`, 50 keys/batch, only the
-  `status` field). Routes through `api.atlassian.com/ex/jira/{cloudId}/…`
+- **Refresh lifetime totals** — recomputes the "h logged in total"
+  reference on every JIRA item from Productive. Counts only entries dated
+  on or before the report's period end, so refreshing an old report never
+  pulls in later months. Uses the same JIRA-key matching as
+  `pull-productive-totals.js` (native `jira_issue_id`, else a regex over the
+  note), which can't be filtered server-side, so it pulls Stock's entries up
+  to the cut-off (~3k entries, ~15 pages, 6-way concurrency) and aggregates
+  locally. Requires the `PRODUCTIVE_*` env vars; if not set, the button
+  surfaces a config error when clicked.
+- **Refresh JIRA statuses & estimates** — hits the Atlassian REST API for
+  every JIRA-linked item (batched JQL `key in (…)`, 50 keys/batch, fields
+  `status`, `timeoriginalestimate`, `aggregatetimeoriginalestimate`) and
+  updates the status badge and the estimate. A parent without its own
+  estimate gets its subtasks' total. An estimate removed in JIRA keeps its
+  last known value. Routes through `api.atlassian.com/ex/jira/{cloudId}/…`
   rather than the site URL because scoped API tokens silently return
   empty results from the site URL. Requires `JIRA_BASE_URL`,
   `JIRA_API_EMAIL`, `JIRA_API_TOKEN`.
 
-Either button reports `N updated · M unchanged · K not in {Productive,JIRA}`
+Each button reports what changed (`N updated · M already current · …`)
 after the run.
 
 ## Invoice preview
