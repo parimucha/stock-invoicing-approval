@@ -17,6 +17,9 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 const nextConfig: NextConfig = {
+  // Self-contained server bundle for the local Docker image (web/Dockerfile).
+  // Vercel ignores this. It is unrelated to `outputFileTracingRoot` (see above).
+  output: "standalone",
   turbopack: {
     root: here,
   },

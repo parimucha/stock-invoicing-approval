@@ -1,0 +1,13 @@
+node_modules
+.next
+.vercel
+.claude
+coverage
+*.tsbuildinfo
+npm-debug.log*
+
+# Secrets never go into the image; compose passes them in at runtime.
+# .env.sentry-build-plugin is excluded too, so local builds never upload
+# source maps to Sentry.
+.env*
+!.env.example

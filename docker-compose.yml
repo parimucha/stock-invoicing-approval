@@ -1,6 +1,16 @@
+# Whole local stack in Docker: Postgres + migrations + the Next.js app.
+#
+#   docker compose up -d --build                      # db → migrate → app on http://localhost:3000
+#   docker compose --profile import run --rm import-prod   # copy live data from Neon into the local db
+#
+# The app only ever talks to the `db` service. Production (Neon) is touched
+# only by `import-prod`, read-only, for the few seconds pg_dump runs.
+
 services:
   db:
-    image: postgres:16
+    # Matches the pg_dump client used by import-prod, so a Neon 16 or 17
+    # dump restores cleanly.
+    image: postgres:17
     container_name: stock_report_db
     restart: unless-stopped
     environment:
@@ -8,7 +18,7 @@ services:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: apppw
     ports:
-      - "5433:5432"
+      - "5433:5432" # optional host access (psql, prisma studio)
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -16,6 +26,56 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  migrate:
+    build:
+      context: web
+      target: deps
+    image: stock-report-tools
+    environment:
+      DATABASE_URL: postgresql://app:apppw@db:5432/stock_report?schema=public
+      DIRECT_URL: postgresql://app:apppw@db:5432/stock_report?schema=public
+    command: ["npx", "prisma", "migrate", "deploy"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    build:
+      context: web
+      target: runner
+    image: stock-report-app
+    container_name: stock_report_app
+    restart: unless-stopped
+    # ADMIN_PASSWORD, SESSION_SECRET and the optional JIRA/Productive keys.
+    env_file: web/.env
+    environment:
+      # Always overrides whatever web/.env says, so the app cannot reach Neon.
+      DATABASE_URL: postgresql://app:apppw@db:5432/stock_report?schema=public
+      DIRECT_URL: postgresql://app:apppw@db:5432/stock_report?schema=public
+    ports:
+      - "3000:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # One-shot copy of the live database into the local one. Replaces all local
+  # data. Reads the Neon connection string from web/.env.vercel.production
+  # (refresh it with `vercel env pull` if the import fails to authenticate).
+  import-prod:
+    image: postgres:17
+    profiles: ["import"]
+    env_file: web/.env.vercel.production
+    entrypoint: ["bash", "-o", "pipefail", "-c"]
+    command:
+      - >-
+        pg_dump "$$DATABASE_URL_UNPOOLED" -Fc --no-owner --no-acl
+        | pg_restore --clean --if-exists --no-owner --no-acl --single-transaction
+        -d postgresql://app:apppw@db:5432/stock_report
+        && echo "Imported live data into the local database."
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   pg_data:
