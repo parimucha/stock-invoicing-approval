@@ -39,7 +39,7 @@ One shape, validated on upload, no other wire format between the pieces.
 
 ## Why this split
 
-The original plan ([`PLAN.md`](../PLAN.md)) called for "no live API
+The original plan called for "no live API
 calls from the hosted app." That's been relaxed slightly: the app
 ingests via the JSON handoff as before, but admins can also trigger
 narrow, single-field upstream pulls (lifetime hours, JIRA status) from
@@ -74,7 +74,7 @@ Every step is idempotent:
 | Concern       | Choice                | Why                                              |
 |---------------|-----------------------|--------------------------------------------------|
 | Framework     | Next.js 16 App Router | Server actions + RSC keep the app close to "forms that post"; low client JS surface. |
-| DB            | Postgres via Prisma   | Typed schema, cheap migrations, maps cleanly onto the data model in `PLAN.md`. |
+| DB            | Postgres via Prisma   | Typed schema, cheap migrations, maps cleanly onto the [data model](data-model.md). |
 | Styling       | Tailwind 4            | No design system overhead; scales to "a few pages." |
 | Ingestion     | Plain Node scripts    | No build step, easy to run ad hoc, easy to audit. |
 | JIRA access (ingest) | Atlassian MCP   | Interactive, no standalone API token; batched JQL via Claude Code. |

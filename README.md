@@ -66,20 +66,25 @@ For the monthly ingestion runbook, see [`scripts/README.md`](scripts/README.md).
 - [Stock review guide](docs/review-guide.md) — what the client sees, how to review.
 - [Development](docs/development.md) — local setup, commands, project layout.
 - [Deployment](docs/deployment.md) — Vercel + Postgres + migrations.
-- [`PLAN.md`](PLAN.md) — original design doc; kept for historical context.
 
 ## Repository layout
 
 ```
-proficio-mcp/
+stock-invoicing-approval/
 ├── README.md                  ← you are here
-├── PLAN.md                    original design doc
+├── CLAUDE.md                  agent instructions + hard constraints
+├── .claude/skills/            stock-monthly-report skill (wraps build-month.sh)
 ├── docker-compose.yml         local Postgres
 ├── docs/                      documentation pages
 ├── scripts/                   monthly ingestion pipeline
 │   ├── README.md              ingestion runbook
+│   ├── build-month.sh         one-command monthly build (steps 1–5)
 │   ├── pull-productive-entries.js
-│   └── build-report.js
+│   ├── pull-jira-issues.js
+│   ├── pull-productive-totals.js
+│   ├── build-report.js
+│   ├── summarize-month.js
+│   └── check-jira-api.js
 ├── data/<YYYY-MM>/            per-month raw dumps + final report.json (gitignored)
 └── web/                       Next.js + Prisma app deployed to Vercel
     ├── prisma/

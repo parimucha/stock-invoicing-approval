@@ -10,3 +10,6 @@ data/
 
 # Vercel CLI link dir — contains .env.production (secrets). Never commit.
 .vercel/
+
+# Per-machine Claude Code settings
+.claude/settings.local.json
