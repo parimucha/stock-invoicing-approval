@@ -53,7 +53,8 @@ only `report.json` is uploaded.
 4. **Pull lifetime totals per JIRA key** with
    [`scripts/pull-productive-totals.js`](../scripts/pull-productive-totals.js).
    Calls Productive's `time_entries` endpoint filtered by
-   `company_id=PRODUCTIVE_STOCK_COMPANY_ID` with no date filter, sums minutes
+   `company_id=PRODUCTIVE_STOCK_COMPANY_ID` and `before=<period end>`
+   (`--before`, inclusive), sums minutes
    per `jira_issue_id` (with the same note-regex fallback used at step 1),
    and writes `data/<YYYY-MM>/raw/productive-totals.json`. Optional — when
    absent, step 5 still runs but `total_worked_minutes` stays null and the

@@ -13,9 +13,9 @@ export function jiraIssueUrl(
 }
 
 /**
- * Minimal Atlassian Cloud REST API client for the "refresh JIRA statuses"
- * admin action. Batches JQL queries by key so each refresh hits the API a
- * handful of times rather than once per ticket.
+ * Minimal Atlassian Cloud REST API client for the "refresh JIRA statuses &
+ * estimates" admin action. Batches JQL queries by key so each refresh hits
+ * the API a handful of times rather than once per ticket.
  *
  * Uses POST /rest/api/3/search/jql (the replacement for the deprecated
  * /search endpoint, cursor-paginated via nextPageToken). Auth is HTTP Basic
@@ -79,8 +79,14 @@ function resolveCloudId(siteUrl: string): Promise<string> {
   return cloudIdPromise;
 }
 
+type SearchIssueFields = {
+  status?: { name?: string } | null;
+  timeoriginalestimate?: number | null;
+  aggregatetimeoriginalestimate?: number | null;
+};
+
 type SearchResponse = {
-  issues?: Array<{ key: string; fields?: { status?: { name?: string } | null } }>;
+  issues?: Array<{ key: string; fields?: SearchIssueFields }>;
   nextPageToken?: string;
   isLast?: boolean;
 };
@@ -93,7 +99,7 @@ async function searchPage(
 ): Promise<SearchResponse> {
   const body: Record<string, unknown> = {
     jql,
-    fields: ["status"],
+    fields: ["status", "timeoriginalestimate", "aggregatetimeoriginalestimate"],
     maxResults: SEARCH_PAGE_SIZE,
   };
   if (nextPageToken) body.nextPageToken = nextPageToken;
@@ -120,19 +126,37 @@ function chunk<T>(arr: T[], size: number): T[][] {
   return out;
 }
 
+export type JiraIssueSnapshot = {
+  status: string | null;
+  /**
+   * Original estimate in seconds: the ticket's own estimate, else the sum of
+   * its subtasks' estimates (aggregate). null when neither is set.
+   */
+  estimateSeconds: number | null;
+};
+
+/** Own original estimate wins; a parent without one falls back to the subtask aggregate. */
+export function estimateFromFields(f: SearchIssueFields | undefined): number | null {
+  const own = f?.timeoriginalestimate;
+  if (own != null && own > 0) return own;
+  const agg = f?.aggregatetimeoriginalestimate;
+  if (agg != null && agg > 0) return agg;
+  return null;
+}
+
 /**
- * Returns the current JIRA status name per key. Keys that the API doesn't
- * return (deleted, renamed, typo) simply don't appear in the result map;
- * the caller should treat that as "not found" rather than "blank status".
+ * Returns the current JIRA status and original estimate per key. Keys that
+ * the API doesn't return (deleted, renamed, typo) simply don't appear in the
+ * result map; the caller should treat that as "not found".
  */
-export async function fetchJiraStatusesForKeys(
+export async function fetchJiraIssuesForKeys(
   jiraKeys: string[],
-): Promise<Map<string, string>> {
+): Promise<Map<string, JiraIssueSnapshot>> {
   const env = readJiraEnv();
   const cloudId = await resolveCloudId(env.siteUrl);
   const apiBase = `https://api.atlassian.com/ex/jira/${cloudId}`;
   const unique = [...new Set(jiraKeys)].filter(Boolean);
-  const result = new Map<string, string>();
+  const result = new Map<string, JiraIssueSnapshot>();
 
   for (const batch of chunk(unique, JQL_BATCH_SIZE)) {
     const jql = `key in (${batch.join(",")})`;
@@ -140,8 +164,11 @@ export async function fetchJiraStatusesForKeys(
     while (true) {
       const page = await searchPage(apiBase, env.authHeader, jql, nextPageToken);
       for (const issue of page.issues ?? []) {
-        const name = issue.fields?.status?.name;
-        if (issue.key && name) result.set(issue.key, name);
+        if (!issue.key) continue;
+        result.set(issue.key, {
+          status: issue.fields?.status?.name ?? null,
+          estimateSeconds: estimateFromFields(issue.fields),
+        });
       }
       if (page.isLast || !page.nextPageToken) break;
       nextPageToken = page.nextPageToken;

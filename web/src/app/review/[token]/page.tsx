@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { projectsForReport } from "@/lib/projects";
 import { formatCzk, minutesToCzk, minutesToHours } from "@/lib/format";
 import { getJiraBaseUrl } from "@/lib/jira";
+import { previouslyInvoicedMinutesByKey } from "@/lib/invoiced-history";
 import { reopenReview, saveReviewerNote, signOff } from "./actions";
 import { ReviewItems } from "./ReviewItems";
 import { PendingButton } from "@/components/PendingButton";
@@ -52,6 +53,11 @@ export default async function ReviewPage({
   const totalMinutes = report.items.reduce((s, i) => s + i.workedMinutes, 0);
   const totalCost = minutesToCzk(totalMinutes, report.hourlyRateCzk);
   const jiraBaseUrl = getJiraBaseUrl();
+  const previousMinutesByKey = await previouslyInvoicedMinutesByKey({
+    id: report.id,
+    periodStart: report.periodStart,
+    jiraKeys: report.items.flatMap((i) => (i.jiraKey ? [i.jiraKey] : [])),
+  });
 
   return (
     <div className="min-h-screen bg-neutral-50">
@@ -98,6 +104,7 @@ export default async function ReviewPage({
           locked={locked}
           jiraBaseUrl={jiraBaseUrl}
           hourlyRateCzk={report.hourlyRateCzk}
+          previousMinutesByKey={previousMinutesByKey}
         />
 
         {!locked && (
@@ -273,8 +280,22 @@ function ReviewHelpContent() {
             project-management work with no ticket.
           </li>
           <li>
-            The green/red bar next to the hours compares worked time against the
-            JIRA estimate. Red means time went over the estimate.
+            <strong>This month</strong> (top right) is the time and cost you
+            are approving in this report.
+          </li>
+          <li>
+            <strong>Whole ticket</strong> shows the ticket against its JIRA
+            estimate: hours already invoiced in earlier months (grey) plus
+            this month (coloured), with a black marker at the estimate. Below
+            it you see how much is left, &ldquo;On estimate&rdquo; (within
+            10&nbsp;%), or how far over it went (amber; red above 150&nbsp;%).
+            &ldquo;Earlier&rdquo; only counts months approved in this app.
+          </li>
+          <li>
+            <strong>h logged in total</strong> appears when PORTA&apos;s
+            records for the ticket differ from what has been invoiced — for
+            example time from before this app existed, or work deferred to a
+            later month. It is for reference only and is not billed here.
           </li>
           <li>
             A blue <strong>Note from PORTA</strong> box means PORTA added

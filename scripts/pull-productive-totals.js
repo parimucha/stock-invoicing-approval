@@ -9,7 +9,12 @@
  *   2. regex over the note text when (1) is empty
  *
  * Usage:
- *   node scripts/pull-productive-totals.js [companyId] <outFile>
+ *   node scripts/pull-productive-totals.js [--before YYYY-MM-DD] [companyId] <outFile>
+ *
+ * --before caps the pull at entries dated on or before that day (inclusive).
+ * Pass the report's period end so time logged after the month doesn't leak
+ * into that month's lifetime totals. The admin "Refresh lifetime totals"
+ * button (web/src/lib/productive.ts) uses the same cut-off and key logic.
  *
  * Env:
  *   PRODUCTIVE_API_TOKEN, PRODUCTIVE_ORG_ID         (required)
@@ -28,9 +33,10 @@ function loadEnv() {
   }
 }
 
-async function fetchPage({ companyId, page, pageSize, token, orgId }) {
+async function fetchPage({ companyId, before, page, pageSize, token, orgId }) {
   const url = new URL("https://api.productive.io/api/v2/time_entries");
   url.searchParams.set("filter[company_id]", companyId);
+  if (before) url.searchParams.set("filter[before]", before);
   url.searchParams.set(
     "fields[time_entries]",
     ["date", "time", "note", "jira_issue_id"].join(","),
@@ -76,6 +82,21 @@ function keysFromEntry(attr) {
 async function main() {
   loadEnv();
   const args = process.argv.slice(2);
+  let before = null;
+  const beforeIdx = args.indexOf("--before");
+  if (beforeIdx !== -1) {
+    before = args[beforeIdx + 1];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(before ?? "")) {
+      console.error("--before needs a date in YYYY-MM-DD form");
+      process.exit(1);
+    }
+    args.splice(beforeIdx, 2);
+  } else {
+    console.warn(
+      "⚠ No --before date: totals include every entry up to today, so time logged after " +
+        "the report month will be counted. Pass --before <period end> for a monthly report.",
+    );
+  }
   let companyId = null;
   let outFile = null;
   if (args.length === 1) {
@@ -87,7 +108,7 @@ async function main() {
   }
   if (!companyId || !outFile) {
     console.error(
-      "Usage: pull-productive-totals.js [companyId] <outFile>\n" +
+      "Usage: pull-productive-totals.js [--before YYYY-MM-DD] [companyId] <outFile>\n" +
         "  companyId falls back to PRODUCTIVE_STOCK_COMPANY_ID in .env.",
     );
     process.exit(1);
@@ -104,7 +125,7 @@ async function main() {
   let totalPages = null;
 
   while (true) {
-    const body = await fetchPage({ companyId, page, pageSize, token, orgId });
+    const body = await fetchPage({ companyId, before, page, pageSize, token, orgId });
     if (totalPages == null) totalPages = body.meta.total_pages;
 
     for (const entry of body.data) {
@@ -134,6 +155,7 @@ async function main() {
     JSON.stringify(
       {
         company_id: String(companyId),
+        before,
         generated_at: new Date().toISOString(),
         entries_scanned: entryCount,
         entries_with_jira_key: matchedEntryCount,

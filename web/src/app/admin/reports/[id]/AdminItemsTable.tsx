@@ -3,8 +3,9 @@
 import { Fragment, useMemo, useState } from "react";
 import type { ReportItem } from "@prisma/client";
 
-import { formatCzk, minutesToCzk, minutesToHours, secondsToHours, diffHours } from "@/lib/format";
-import { BudgetBar } from "@/components/BudgetBar";
+import { formatCzk, minutesToCzk, minutesToHours, secondsToHours } from "@/lib/format";
+import { overEstimateMinutes, ticketProgress } from "@/lib/ticket-progress";
+import { TicketProgress } from "@/components/TicketProgress";
 import { JiraLink } from "@/components/JiraLink";
 import { JiraStatusBadge } from "@/components/JiraStatusBadge";
 import { PendingButton } from "@/components/PendingButton";
@@ -31,6 +32,8 @@ type Props = {
   mergeTargets: MergeTarget[];
   hourlyRateCzk: number | null;
   projects: GroupProject[];
+  /** Minutes invoiced on earlier approved reports, per JIRA key. */
+  previousMinutesByKey: Record<string, number>;
 };
 
 type SortKey = "worked-desc" | "worked-asc" | "over" | "under" | "key";
@@ -45,6 +48,7 @@ export function AdminItemsTable({
   mergeTargets,
   hourlyRateCzk,
   projects,
+  previousMinutesByKey,
 }: Props) {
   const [sort, setSort] = useState<SortKey>("worked-desc");
   const [status, setStatus] = useState<StatusFilter>("all");
@@ -81,13 +85,13 @@ export function AdminItemsTable({
         case "worked-asc":
           return a.workedMinutes - b.workedMinutes;
         case "over": {
-          const da = diff(a);
-          const db = diff(b);
+          const da = diff(a, previousMinutesByKey);
+          const db = diff(b, previousMinutesByKey);
           return (db ?? -Infinity) - (da ?? -Infinity);
         }
         case "under": {
-          const da = diff(a);
-          const db = diff(b);
+          const da = diff(a, previousMinutesByKey);
+          const db = diff(b, previousMinutesByKey);
           return (da ?? Infinity) - (db ?? Infinity);
         }
         case "key":
@@ -95,7 +99,7 @@ export function AdminItemsTable({
       }
     });
     return arr;
-  }, [filtered, sort]);
+  }, [filtered, sort, previousMinutesByKey]);
 
   const colCount = editable ? 9 : 8;
 
@@ -123,7 +127,12 @@ export function AdminItemsTable({
               <th className="text-left px-3 py-2 font-medium">Summary</th>
               <th className="text-right px-3 py-2 font-medium">Worked</th>
               <th className="text-right px-3 py-2 font-medium">Est.</th>
-              <th className="text-right px-3 py-2 font-medium">Δ</th>
+              <th
+                className="text-right px-3 py-2 font-medium"
+                title="Whole ticket (earlier invoiced + this month) against the JIRA estimate"
+              >
+                Ticket vs est.
+              </th>
               <th className="text-left px-3 py-2 font-medium">Projects</th>
               <th className="text-left px-3 py-2 font-medium">Approval</th>
               {editable && <th className="text-left px-3 py-2 font-medium">Edit</th>}
@@ -185,30 +194,22 @@ export function AdminItemsTable({
                           {formatCzk(minutesToCzk(it.workedMinutes, hourlyRateCzk))}
                         </div>
                       )}
-                      <BudgetBar
-                        workedMinutes={it.workedMinutes}
-                        estimatedSeconds={it.estimatedSeconds}
-                        className="mt-1 w-24 ml-auto"
-                      />
-                      {it.totalWorkedMinutes != null && it.jiraKey && (
-                        <div
-                          className="mt-2 pt-2 border-t border-dashed border-neutral-300/80"
-                          title="Total worked on this JIRA ticket across all months"
-                        >
-                          <div className="text-[10px] font-medium uppercase tracking-wider text-neutral-400">
-                            Lifetime
-                          </div>
-                          <div className="text-xs text-neutral-600">
-                            {minutesToHours(it.totalWorkedMinutes)} h total
-                          </div>
-                        </div>
+                      {it.jiraKey && (
+                        <TicketProgress
+                          compact
+                          workedMinutes={it.workedMinutes}
+                          previousMinutes={previousMinutesByKey[it.jiraKey] ?? 0}
+                          estimatedSeconds={it.estimatedSeconds}
+                          totalWorkedMinutes={it.totalWorkedMinutes}
+                          className="mt-1.5 pt-1.5 border-t border-dashed border-neutral-300/80"
+                        />
                       )}
                     </td>
                     <td className="px-3 py-2 text-right">
                       {secondsToHours(it.estimatedSeconds)}
                     </td>
-                    <td className="px-3 py-2 text-right">
-                      {diffHours(it.estimatedSeconds, it.workedMinutes)}
+                    <td className="px-3 py-2 text-right whitespace-nowrap">
+                      {formatOver(diff(it, previousMinutesByKey))}
                     </td>
                     <td className="px-3 py-2">
                       {it.assignments.length === 0 ? (
@@ -278,10 +279,23 @@ export function AdminItemsTable({
   );
 }
 
-function diff(it: ItemWithAssignments): number | null {
-  if (it.estimatedSeconds == null) return null;
-  const estMinutes = it.estimatedSeconds / 60;
-  return it.workedMinutes - estMinutes;
+function formatOver(overMinutes: number | null): string {
+  if (overMinutes == null) return "—";
+  const h = minutesToHours(Math.abs(overMinutes));
+  return overMinutes > 0 ? `${h} h over` : `${h} h left`;
+}
+
+function diff(
+  it: ItemWithAssignments,
+  previousMinutesByKey: Record<string, number>,
+): number | null {
+  return overEstimateMinutes(
+    ticketProgress({
+      workedMinutes: it.workedMinutes,
+      previousMinutes: it.jiraKey ? (previousMinutesByKey[it.jiraKey] ?? 0) : 0,
+      estimatedSeconds: it.estimatedSeconds,
+    }),
+  );
 }
 
 type FilterBarProps = {

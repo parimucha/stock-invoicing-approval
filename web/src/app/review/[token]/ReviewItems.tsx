@@ -8,6 +8,7 @@ import { PmShareIndicator } from "@/components/PmShareIndicator";
 import { ApprovalBreakdownBar } from "@/components/ApprovalBreakdownBar";
 import { ItemBreakdownCard } from "@/components/ItemBreakdownCard";
 import { JiraLink } from "@/components/JiraLink";
+import { overEstimateMinutes, ticketProgress } from "@/lib/ticket-progress";
 import { ItemCard } from "./ItemCard";
 
 type ItemWithAssignments = ReportItem & {
@@ -21,6 +22,8 @@ type Props = {
   locked: boolean;
   jiraBaseUrl: string | null;
   hourlyRateCzk: number | null;
+  /** Minutes invoiced on earlier approved reports, per JIRA key. */
+  previousMinutesByKey: Record<string, number>;
 };
 
 type SortKey = "worked-desc" | "worked-asc" | "over" | "under" | "key";
@@ -35,6 +38,7 @@ export function ReviewItems({
   locked,
   jiraBaseUrl,
   hourlyRateCzk,
+  previousMinutesByKey,
 }: Props) {
   const [sort, setSort] = useState<SortKey>("worked-desc");
   const [status, setStatus] = useState<StatusFilter>("all");
@@ -179,13 +183,13 @@ export function ReviewItems({
         case "worked-asc":
           return a.workedMinutes - b.workedMinutes;
         case "over": {
-          const da = diff(a);
-          const db = diff(b);
+          const da = diff(a, previousMinutesByKey);
+          const db = diff(b, previousMinutesByKey);
           return (db ?? -Infinity) - (da ?? -Infinity);
         }
         case "under": {
-          const da = diff(a);
-          const db = diff(b);
+          const da = diff(a, previousMinutesByKey);
+          const db = diff(b, previousMinutesByKey);
           return (da ?? Infinity) - (db ?? Infinity);
         }
         case "key":
@@ -193,7 +197,7 @@ export function ReviewItems({
       }
     });
     return arr;
-  }, [filtered, sort]);
+  }, [filtered, sort, previousMinutesByKey]);
 
   // Grouping. Project view follows the reviewer's live checkboxes
   // (assignments). An item assigned to N projects appears in each of those
@@ -398,6 +402,9 @@ export function ReviewItems({
                       setItemAssignments(gi.item.id, next)
                     }
                     hourlyRateCzk={hourlyRateCzk}
+                    previousMinutes={
+                      gi.item.jiraKey ? (previousMinutesByKey[gi.item.jiraKey] ?? 0) : 0
+                    }
                   />
                 </div>
               ))}
@@ -464,6 +471,9 @@ export function ReviewItems({
                         setItemAssignments(gi.item.id, next)
                       }
                       hourlyRateCzk={hourlyRateCzk}
+                      previousMinutes={
+                        gi.item.jiraKey ? (previousMinutesByKey[gi.item.jiraKey] ?? 0) : 0
+                      }
                     />
                   </div>
                 ) : (
@@ -582,10 +592,17 @@ function InvoiceOverview({
   );
 }
 
-function diff(it: ItemWithAssignments): number | null {
-  if (it.estimatedSeconds == null) return null;
-  const estMinutes = it.estimatedSeconds / 60;
-  return it.workedMinutes - estMinutes;
+function diff(
+  it: ItemWithAssignments,
+  previousMinutesByKey: Record<string, number>,
+): number | null {
+  return overEstimateMinutes(
+    ticketProgress({
+      workedMinutes: it.workedMinutes,
+      previousMinutes: it.jiraKey ? (previousMinutesByKey[it.jiraKey] ?? 0) : 0,
+      estimatedSeconds: it.estimatedSeconds,
+    }),
+  );
 }
 
 type FilterBarProps = {

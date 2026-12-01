@@ -167,12 +167,14 @@ Paste the sorted key list from step 2. Batching keeps each MCP call responsive;
 ### 4. Pull lifetime totals per JIRA key (optional but recommended)
 
 ```bash
-node scripts/pull-productive-totals.js data/<YYYY-MM>/raw/productive-totals.json
+node scripts/pull-productive-totals.js --before <YYYY-MM-LL> data/<YYYY-MM>/raw/productive-totals.json
 ```
 
-Pulls every Productive time entry for Stock's company (`PRODUCTIVE_STOCK_COMPANY_ID`,
-no date filter), groups by JIRA key, and writes a `{ totals: { KEY: minutes } }`
-JSON. This becomes the "h total" reference shown next to each JIRA item's
+Pulls every Productive time entry for Stock's company (`PRODUCTIVE_STOCK_COMPANY_ID`)
+dated on or before `--before` (inclusive — use the report's period end),
+groups by JIRA key, and writes a `{ totals: { KEY: minutes } }` JSON.
+Without `--before`, time logged after the month leaks into that month's
+totals; the script warns when it's missing. This becomes the "h total" reference shown next to each JIRA item's
 monthly worked time on the review page — useful for tickets that span more
 than one invoiced month. You can override the company id by passing it
 explicitly: `node scripts/pull-productive-totals.js 1055199 path/to/out.json`.
@@ -234,7 +236,7 @@ has edits on it, do **not** re-upload. Run the backfill instead:
 
 ```bash
 # 1. Generate (or refresh) the totals dump.
-node scripts/pull-productive-totals.js data/<YYYY-MM>/raw/productive-totals.json
+node scripts/pull-productive-totals.js --before <YYYY-MM-LL> data/<YYYY-MM>/raw/productive-totals.json
 
 # 2. Apply it. Connects to whichever DATABASE_URL Prisma sees — for prod,
 #    `vercel env pull` from web/ first.

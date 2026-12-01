@@ -103,10 +103,20 @@ Top left, in order:
 
 Top right:
 
-- **X h worked** — worked hours on this item.
-- **Bar**: green for the in-estimate portion, red for any time over the
-  JIRA estimate.
-- **est / Δ** — raw numbers: estimate and delta. Blank when no estimate.
+- **This month** — hours (and cost) on this item in this report. This is
+  what gets invoiced.
+- **Whole ticket** (JIRA items only) — "X h of Y h estimate", where X is
+  hours already invoiced on earlier approved reports plus this month.
+  - **Bar**: grey = earlier months, coloured = this month, black marker =
+    the JIRA estimate. The bar runs past the marker when the ticket is over.
+  - **Status line**: "N h left", "On estimate" (within ±10 %), or
+    "N h over (P %)" — amber when over, red above 150 %.
+  - "Earlier" only counts months approved in this app; months invoiced
+    before the app existed are not included.
+  - No estimate in JIRA → "X h so far · no estimate" and no bar.
+- **h logged in total** (grey, only when it differs) — everything logged on
+  the ticket in Productive up to this report's period end, including time
+  not invoiced through the app. Reference only.
 
 Middle (optional):
 
