@@ -7,27 +7,28 @@ See [docs/architecture.md](docs/architecture.md) before changing either side.
 
 ## Commands
 
-All app commands run from `web/`:
+Local runs are Docker-only, from the repo root (details in
+[development.md](docs/development.md)):
 
 | | |
 |---|---|
-| `docker compose up -d` | local Postgres on **5433** (repo root) |
-| `npm run dev` | dev server → http://localhost:3000/login |
-| `npm test` | vitest |
-| `npm run lint` | eslint |
-| `npx prisma migrate deploy` / `npm run db:seed` | schema + the three fixed projects |
+| `docker compose up -d --build` | db → migrate → app on http://localhost:3000/login |
+| `docker compose --profile import run --rm import-prod` | replace local data with a copy of production |
+| `docker compose run --rm migrate npx tsx prisma/seed.ts` | seed the three fixed projects (empty DB only) |
+| `docker compose logs -f app` / `docker compose down [-v]` | logs / stop (`-v` wipes the DB) |
 
 ## Hard constraints
 
-**Never point local dev at the production database.** `web/.env` must use the
-Docker Postgres on `localhost:5433`. Production is Vercel Postgres (Neon), which
-bills *wall-clock compute*, not queries — a dev server left connected to it burned
-an entire month's compute allowance in July 2026. `web/.env.vercel` and
-`web/.env.vercel.production` are pulled copies of the deployed environment; they
-are references, not something to run against.
+**Never point the local app at the production database.** Compose pins the app's
+`DATABASE_URL` to the `db` container; keep it that way. Production is Vercel
+Postgres (Neon), which bills *wall-clock compute*, not queries — a dev server
+left connected to it burned an entire month's compute allowance in July 2026.
+The only sanctioned contact with Neon is the one-shot read-only `import-prod`.
+`web/.env.vercel` and `web/.env.vercel.production` are pulled copies of the
+deployed environment; they are references, not something to run against.
 
-**Don't start or "verify" the dev server unprompted.** Building and typechecking is
-fine; leaving a dev server running while iterating has twice exhausted this
+**Don't start or "verify" the app unprompted.** Building images and typechecking
+is fine; leaving servers running while iterating has twice exhausted this
 machine's memory. Ask the human to check the browser instead.
 
 **Productive: use the REST API directly**, not the Productive MCP server. Token and

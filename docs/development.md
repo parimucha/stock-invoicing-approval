@@ -4,34 +4,50 @@ Local setup, commands, and project layout.
 
 ## Prerequisites
 
-- Node 20+
-- Docker (for the local Postgres container)
+- Docker. That's it: Postgres, migrations and the app all run in containers
+  defined in the repo-root `docker-compose.yml`. Nothing runs on the host.
 - A Claude Code session with the Atlassian MCP if you're going to run the
   ingestion pipeline (otherwise just the app works fine without it)
 
 ## First-time setup
 
 ```bash
-# 1. Start the local Postgres on port 5433
-docker compose up -d
+# 1. App secrets (ADMIN_PASSWORD, SESSION_SECRET, optional JIRA/Productive keys)
+cp web/.env.example web/.env        # fill in; DATABASE_URL in it is ignored
 
-# 2. Install + configure the web app
-cd web
-cp .env.example .env
-# fill in ADMIN_PASSWORD and SESSION_SECRET; leave the rest at defaults
-npm install
+# 2. Build and start db → migrate → app
+docker compose up -d --build
+# http://localhost:3000/login
 
-# 3. Apply migrations and seed the three fixed projects
-npx prisma migrate deploy
-npm run db:seed
-
-# 4. Run the dev server
-npm run dev
-# http://localhost:3000 → /login
+# 3. Data: either copy the live database (replaces everything local) …
+docker compose --profile import run --rm import-prod
+#    … or start empty with just the three fixed projects
+docker compose run --rm migrate npx tsx prisma/seed.ts
 ```
 
-The `postinstall` hook runs `prisma generate` so the Prisma client is
-always in sync with `schema.prisma`.
+| service       | what it is                                                        |
+|---------------|-------------------------------------------------------------------|
+| `db`          | Postgres 17, `stock_report_db`, also on host port 5433            |
+| `migrate`     | one-shot `prisma migrate deploy`; runs before `app` on every `up` |
+| `app`         | production build of `web/` (Next standalone), port 3000           |
+| `import-prod` | one-shot `pg_dump` from Neon → `pg_restore` into `db` (profile `import`) |
+
+The app's `DATABASE_URL` is set in compose to the `db` service and overrides
+`web/.env`, so the containers can never talk to Neon. The only thing that
+touches production is `import-prod`: a read-only dump that holds a Neon
+connection for a few seconds. It reads `DATABASE_URL_UNPOOLED` from
+`web/.env.vercel.production`; if it fails to authenticate, refresh that file
+with `vercel env pull web/.env.vercel.production --environment=production`.
+
+After code changes, `docker compose up -d --build` rebuilds and restarts the
+app. Logs: `docker compose logs -f app`. Wipe the local database:
+`docker compose down -v`.
+
+Images contain no secrets (`web/.dockerignore` excludes every `.env*`,
+including `.env.sentry-build-plugin`, so local builds don't upload source
+maps). Sentry's DSN is hard-coded in the `sentry.*.config.ts` files, so
+errors from the local container still report to the production Sentry
+project.
 
 ## Environment variables
 
@@ -58,59 +74,26 @@ For ingestion scripts (root-level `.env`):
 | `PRODUCTIVE_ORG_ID`          | Productive organization id             |
 | `PRODUCTIVE_STOCK_COMPANY_ID`| Used by `pull-productive-totals.js`    |
 
-## Local debugging against the production database
-
-Default to the local Docker Postgres. Reach for production only when the
-bug genuinely depends on real data, and only for as long as it takes.
-
-**Never pull into `.env.local` or `.env.production.local`.** Next loads
-those automatically ahead of `.env` (order: `.env.$(NODE_ENV).local` →
-`.env.local` → `.env.$(NODE_ENV)` → `.env`), so every later `npm run dev`
-silently talks to Neon — including runs where you thought you were local.
-Pull into `.env.vercel*` instead, which Next ignores, and load it
-explicitly in a subshell so it dies with the command:
-
-```bash
-cd web
-vercel env pull .env.vercel --environment=production
-( set -a; . ./.env.vercel; set +a; npm run dev )
-```
-
-Why the discipline: the dev server holds a Prisma connection pool open,
-which keeps resetting Neon's 5-minute scale-to-zero timer. A dev server
-left running against Neon bills 0.25 CU-hr per wall-clock hour — about
-6 CU-hrs/day, which exhausts a 100 CU-hr monthly plan in ~17 days, with
-no query volume at all. This has already happened once (July 2026).
-
-Any write you make in the UI hits prod — treat every Save / Mark /
-Refresh button as a real production write. `src/lib/prisma.ts` logs the
-database host on startup in dev and warns loudly when it isn't local.
-
-The `scripts/check-jira-api.js` standalone smoke test reuses the same
-env to verify the "Refresh JIRA statuses" path end-to-end without
-booting Next.
-
 ## Useful commands
 
-From `web/`:
+From the repo root:
 
 ```bash
-npm run dev                 # Next.js dev server
-npm run build               # runs prisma migrate deploy, then next build
-npm run lint                # eslint
-
-npx prisma migrate dev --name <name>   # create + apply a new migration
-npx prisma migrate deploy   # apply pending migrations
-npx prisma studio           # poke at the DB in a GUI
-npm run db:seed             # seed the three projects
+docker compose up -d --build                         # (re)build and start everything
+docker compose logs -f app                           # app logs
+docker compose run --rm migrate npx prisma studio    # (add -p 5555:5555) DB GUI
+docker exec -it stock_report_db psql -U app -d stock_report
+docker compose down                                  # stop (keeps data)
+docker compose down -v                               # stop and wipe the local DB
 ```
 
 ## Creating a migration
 
 ```bash
-cd web
-# edit prisma/schema.prisma
-npx prisma migrate dev --name short_slug
+# edit web/prisma/schema.prisma, then generate the migration into the repo:
+docker compose run --rm -v "$PWD/web/prisma:/app/prisma" migrate \
+  npx prisma migrate dev --name short_slug
+docker compose up -d --build                         # rebuild the app with the new client
 ```
 
 Commit `prisma/schema.prisma` plus the generated
