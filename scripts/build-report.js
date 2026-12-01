@@ -18,7 +18,6 @@ const PROJECT_IDS = {
   FRENCH: "french_pimcore",
   GERMAN: "german_pimcore",
   SLOVAK: "slovak_pimcore",
-  SAP: "sap_spirit",
 };
 
 const PARENT_TO_PROJECT = {
@@ -38,10 +37,10 @@ const LABEL_TO_PROJECT = {
 function suggestProjects(issue) {
   if (!issue) return [];
   const out = new Set();
-  if (issue.key && issue.key.startsWith("SAPS-")) {
-    out.add(PROJECT_IDS.SAP);
-    return [...out];
-  }
+  // SAPS-* tickets stay Unassigned: SAP Spirit - general was retired in
+  // 2026-12 and the reviewer picks SAP Spirit - DE / BTP MD Clarity by hand.
+  // Return early so CZ/SK/… labels don't misroute them to a Pimcore bucket.
+  if (issue.key && issue.key.startsWith("SAPS-")) return [];
   const parentProj = PARENT_TO_PROJECT[issue.parent_key];
   if (parentProj) out.add(parentProj);
   if (out.size === 0) {

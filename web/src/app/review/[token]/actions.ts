@@ -3,6 +3,7 @@
 import { notFound } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { assertAssignableProjects } from "@/lib/projects";
 
 async function loadReport(token: string) {
   const report = await prisma.report.findUnique({ where: { magicToken: token } });
@@ -48,6 +49,8 @@ export async function saveItem(formData: FormData) {
       "Tick at least one project before approving — approved items must bill somewhere.",
     );
   }
+
+  await assertAssignableProjects(report.id, projectIds);
 
   await prisma.$transaction([
     prisma.projectAssignment.deleteMany({ where: { itemId } }),

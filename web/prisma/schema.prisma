@@ -31,6 +31,9 @@ model Project {
   id         String        @id
   name       String        @unique
   sortOrder  Int           @default(0)
+  // Retired projects stay in the table (old reports still reference them) but
+  // are no longer offered for new assignments. See src/lib/projects.ts.
+  active     Boolean       @default(true)
   assignments ProjectAssignment[]
 }
 

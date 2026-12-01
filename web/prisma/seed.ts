@@ -9,15 +9,17 @@ const prisma = new PrismaClient();
 const clients = [{ name: "Stock" }];
 
 const projects = [
-  { id: "czech_pimcore", name: "Czech Pimcore", sortOrder: 1 },
-  { id: "french_pimcore", name: "French Pimcore", sortOrder: 2 },
-  { id: "german_pimcore", name: "German Pimcore", sortOrder: 3 },
-  { id: "slovak_pimcore", name: "Slovak Pimcore", sortOrder: 4 },
-  { id: "sap_spirit", name: "SAP Spirit - general", sortOrder: 5 },
-  { id: "sap_spirit_cz", name: "SAP Spirit - CZ", sortOrder: 6 },
-  { id: "sap_spirit_sk", name: "SAP Spirit - SK", sortOrder: 7 },
-  { id: "sap_spirit_fr", name: "SAP Spirit - FR", sortOrder: 8 },
-  { id: "sap_spirit_de", name: "SAP Spirit - DE", sortOrder: 9 },
+  { id: "czech_pimcore", name: "Czech Pimcore", sortOrder: 1, active: true },
+  { id: "french_pimcore", name: "French Pimcore", sortOrder: 2, active: true },
+  { id: "german_pimcore", name: "German Pimcore", sortOrder: 3, active: true },
+  { id: "slovak_pimcore", name: "Slovak Pimcore", sortOrder: 4, active: true },
+  // Retired 2026-12: kept so older reports that reference them still render.
+  { id: "sap_spirit", name: "SAP Spirit - general", sortOrder: 5, active: false },
+  { id: "sap_spirit_cz", name: "SAP Spirit - CZ", sortOrder: 6, active: false },
+  { id: "sap_spirit_sk", name: "SAP Spirit - SK", sortOrder: 7, active: false },
+  { id: "sap_spirit_fr", name: "SAP Spirit - FR", sortOrder: 8, active: false },
+  { id: "sap_spirit_de", name: "SAP Spirit - DE", sortOrder: 9, active: true },
+  { id: "btp_md_clarity", name: "BTP MD Clarity", sortOrder: 10, active: true },
 ];
 
 function newMagicToken(): string {
@@ -28,7 +30,7 @@ async function main() {
   for (const p of projects) {
     await prisma.project.upsert({
       where: { id: p.id },
-      update: { name: p.name, sortOrder: p.sortOrder },
+      update: { name: p.name, sortOrder: p.sortOrder, active: p.active },
       create: p,
     });
   }

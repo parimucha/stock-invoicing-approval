@@ -77,10 +77,9 @@ only `report.json` is uploaded.
 Evaluated top-to-bottom; first match wins for the strong rules. Multiple
 label matches can stack.
 
-1. JIRA key prefix `SAPS-` → SAP Spirit - general (always). The four
-   country-specific `sap_spirit_*` variants are reviewer-only — ingestion
-   never auto-routes there; the reviewer reassigns when a SAPS ticket is
-   country-scoped.
+1. JIRA key prefix `SAPS-` → Unassigned (always; labels are not consulted).
+   SAP Spirit - general was retired in 2026-12; the reviewer assigns SAPS
+   tickets to SAP Spirit - DE or BTP MD Clarity by hand.
 2. Parent issue:
    - `PCM2-91` (PIM CZ) → Czech Pimcore
    - `PCM2-92` (PIM FR) → French Pimcore
