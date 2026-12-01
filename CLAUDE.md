@@ -23,7 +23,8 @@ Local runs are Docker-only, from the repo root (details in
 `DATABASE_URL` to the `db` container; keep it that way. Production is Vercel
 Postgres (Neon), which bills *wall-clock compute*, not queries — a dev server
 left connected to it burned an entire month's compute allowance in July 2026.
-The only sanctioned contact with Neon is the one-shot read-only `import-prod`.
+The only sanctioned contact with Neon is the one-shot read-only `import-prod`
+(plus the nightly `db-backup` GitHub workflow, which runs on GitHub, not here).
 `web/.env.vercel` and `web/.env.vercel.production` are pulled copies of the
 deployed environment; they are references, not something to run against.
 

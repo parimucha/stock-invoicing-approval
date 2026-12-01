@@ -1,0 +1,84 @@
+# Nightly encrypted backup of the production database (Neon).
+#
+# The repo is PUBLIC, so anyone with a GitHub account can download workflow
+# artifacts. The dump is therefore encrypted with `age` before upload and the
+# plain dump never leaves the runner. Only the holder of the private key can
+# read a backup. Setup and restore steps: docs/deployment.md#database-backups
+#
+# Required repository secrets:
+#   BACKUP_DATABASE_URL    Neon direct (unpooled) connection string,
+#                          = DATABASE_URL_UNPOOLED in web/.env.vercel.production
+#   BACKUP_AGE_PUBLIC_KEY  the "age1..." public key (safe to share)
+
+name: Database backup
+
+on:
+  schedule:
+    - cron: "30 1 * * *" # daily 01:30 UTC; GitHub may start it a few minutes late
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: write # the keep-alive step re-enables this workflow
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install age
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+
+      - name: Dump, check and encrypt
+        id: dump
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          AGE_PUBLIC_KEY: ${{ secrets.BACKUP_AGE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Secret BACKUP_DATABASE_URL is not set"; exit 1
+          fi
+          case "$AGE_PUBLIC_KEY" in
+            age1*) ;;
+            *) echo "::error::Secret BACKUP_AGE_PUBLIC_KEY must be an age public key (age1...)"; exit 1 ;;
+          esac
+
+          # postgres:17 matches the Neon server version and the local db image.
+          docker run --rm -e DATABASE_URL postgres:17 \
+            sh -c 'pg_dump "$DATABASE_URL" -Fc --no-owner --no-acl' > db.dump
+
+          # Refuse to upload a dump that is not a readable archive of our schema.
+          docker run --rm -i postgres:17 pg_restore --list < db.dump > toc.txt
+          grep -Eq 'TABLE DATA public "?Report"? ' toc.txt \
+            || { echo "::error::Dump has no Report table data"; exit 1; }
+          echo "Dump OK: $(du -h db.dump | cut -f1), $(grep -c 'TABLE DATA' toc.txt) tables"
+
+          name="stock-db-$(date -u +%Y-%m-%dT%H%MZ)"
+          age -r "$AGE_PUBLIC_KEY" -o "$name.dump.age" db.dump
+          rm -f db.dump toc.txt
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Upload encrypted backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.dump.outputs.name }}
+          path: ${{ steps.dump.outputs.name }}.dump.age
+          retention-days: 90
+          compression-level: 0 # encrypted data does not compress
+          if-no-files-found: error
+
+      # GitHub pauses scheduled workflows in public repos after 60 days with
+      # no commits. Re-enabling the workflow on every run resets that timer
+      # (same approach as the keepalive-workflow action's API mode).
+      - name: Keep the schedule alive
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/db-backup.yml/enable"

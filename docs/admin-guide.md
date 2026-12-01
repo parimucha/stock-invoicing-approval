@@ -225,6 +225,10 @@ overall reviewer note, and project assignments.
 Errors (bad JSON, a failed validation, a conflict, or a missing confirmation)
 surface the same way the ingestion upload's errors do.
 
+These per-report files are separate from the automatic whole-database
+backups (Neon's 7-day point-in-time restore and the nightly encrypted dump);
+see [deployment.md](deployment.md#database-backups).
+
 ## Filters and sort
 
 Above the items table. Same controls as the review view: search, status

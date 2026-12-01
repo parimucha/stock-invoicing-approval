@@ -104,6 +104,70 @@ Domains** and point DNS at Vercel. HSTS is applied automatically.
   keep messages informative without leaking internals (they're thrown
   to an authenticated admin in most paths).
 
+## Database backups
+
+Vercel backs up nothing; the data lives only in Neon. Two layers protect it:
+
+| Layer | Covers | Keeps |
+|---|---|---|
+| Neon point-in-time restore | mistakes noticed within a week (bad restore, wrong delete, broken migration) | any moment in the last **7 days** |
+| Nightly encrypted dump (`.github/workflows/db-backup.yml`) | losing the Neon project or account | one file per night for **90 days** |
+
+The repo is public, and anyone with a GitHub account can download workflow
+artifacts. The dump is encrypted with [age](https://age-encryption.org)
+before upload, so the files are unreadable without the private key.
+
+### One-time setup
+
+1. Create the key pair (once, on your machine):
+   ```bash
+   brew install age
+   age-keygen -o stock-backup-key.txt   # prints "Public key: age1..."
+   ```
+   Put the whole `stock-backup-key.txt` content in your password manager,
+   give a second copy to someone you trust, then delete the file.
+   **If the private key is lost, every backup is unreadable.**
+2. GitHub → repo → **Settings → Secrets and variables → Actions → New
+   repository secret**, add:
+   - `BACKUP_DATABASE_URL` = the `DATABASE_URL_UNPOOLED` value from
+     `web/.env.vercel.production`
+   - `BACKUP_AGE_PUBLIC_KEY` = the `age1...` public key
+3. **Actions → Database backup → Run workflow** once and check it goes green.
+
+A failed run emails the repo owner. Each run wakes the Neon compute for a few
+minutes, which costs a negligible amount of compute time.
+
+### Restore a nightly dump into the local database
+
+1. **Actions → Database backup** → pick a run → download the artifact, unzip
+   it to get `stock-db-<date>.dump.age`.
+2. Decrypt it (paste the private key from the password manager into a
+   temporary file, delete it afterwards):
+   ```bash
+   age -d -i stock-backup-key.txt -o backup.dump stock-db-<date>.dump.age
+   ```
+3. Load it into the local Docker database (replaces all local data):
+   ```bash
+   docker compose up -d db
+   docker compose exec -T db pg_restore --clean --if-exists --no-owner --no-acl \
+     --single-transaction -U app -d stock_report < backup.dump
+   ```
+4. Start the app and check the reports look right. Delete `backup.dump` when
+   done; it is not encrypted.
+
+Test this every few months; a backup that has never been restored is not
+proven.
+
+### Restore production
+
+- **Mistake within the last 7 days:** use Neon's point-in-time restore
+  (Neon console → project → **Restore**, pick a time before the mistake).
+  Neon keeps a backup branch of the state it replaced.
+- **Older, or Neon itself is gone:** restore the dump locally first (above)
+  and check it, then run the same `pg_restore` against the production
+  `DATABASE_URL_UNPOOLED` (or a fresh Neon project, then update the Vercel
+  env vars). This overwrites production; take a fresh dump first.
+
 ## Rollback
 
 Vercel keeps every deploy. To roll back:
