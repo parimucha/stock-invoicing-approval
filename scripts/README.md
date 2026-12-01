@@ -1,7 +1,8 @@
 # Monthly ingestion runbook
 
 End-to-end procedure for generating the `report.json` uploaded to the web app.
-Runs **locally**, once per month, using this repo plus Claude Code + Atlassian MCP.
+Runs **locally**, once per month. Every step is a script in this repo; the
+Atlassian MCP is only a fallback for step 3.
 
 ## Prerequisites
 
@@ -10,13 +11,46 @@ Runs **locally**, once per month, using this repo plus Claude Code + Atlassian M
    PRODUCTIVE_API_TOKEN=...
    PRODUCTIVE_ORG_ID=...
    PRODUCTIVE_STOCK_COMPANY_ID=1055199   # used by step 4 (lifetime totals)
+
+   JIRA_BASE_URL=https://<site>.atlassian.net   # used by step 3
+   JIRA_API_EMAIL=...
+   JIRA_API_TOKEN=...
    ```
-2. Claude Code with the **Atlassian MCP** connected (for JIRA metadata).
-3. Node 20+ (scripts are plain CommonJS, no install step).
+   `PRODUCTIVE_STOCK_COMPANY_ID` is optional — step 4 also takes the company
+   id as an explicit argument, which is the fallback when it isn't set.
+2. Node 20+ (scripts are plain CommonJS, no install step).
+3. Optional: Claude Code with the **Atlassian MCP** connected — only needed
+   for the step-3 fallback path. The scripted path uses the `JIRA_*`
+   credentials above and needs no MCP.
 
 ## Inputs you need each month
 
-- **Productive deal ID** for the stock.cz monthly budget — e.g. `3624023` for `stock.cz_design&development (2026/03)`. Find it in Productive (Budgets → open the month → URL or deal picker).
+- **Productive deal ID** for the stock.cz monthly budget — e.g. `3624023` for
+  March 2026, `4013762` for July 2026, `4108862` for August 2026. Find it in
+  Productive (Budgets → open the month → URL or deal picker), or list them all:
+
+  ```bash
+  curl -s -H "X-Auth-Token: $PRODUCTIVE_API_TOKEN" \
+       -H "X-Organization-Id: $PRODUCTIVE_ORG_ID" \
+       "https://api.productive.io/api/v2/deals?filter%5Bcompany_id%5D=1055199&page%5Bsize%5D=100&sort=-date" \
+    | node -e "for (const d of JSON.parse(require('fs').readFileSync(0)).data) \
+               console.log(d.id, d.attributes.date, '→', d.attributes.end_date, '| worked:', d.attributes.worked_time)"
+  ```
+
+  Beware: every month's deal is named just `stock.cz_design&development` — the
+  `(YYYY/MM)` suffix used throughout this runbook is **our** label, not part of
+  the Productive record. Only `date` / `end_date` distinguish the months, so
+  confirm the id before pulling:
+
+  ```bash
+  curl -s -H "X-Auth-Token: $PRODUCTIVE_API_TOKEN" \
+       -H "X-Organization-Id: $PRODUCTIVE_ORG_ID" \
+       "https://api.productive.io/api/v2/deals/<dealId>" \
+    | node -e "const d=JSON.parse(require('fs').readFileSync(0)).data.attributes; \
+               console.log(d.name, d.date, '→', d.end_date, '| worked:', d.worked_time)"
+  ```
+
+  The `worked_time` it prints is the reconciliation target for step 1.
 - **Period** — `YYYY-MM-01` through the last day of the month. Used only for the
   report's display window in step 5; the step-1 entry pull uses a wide date
   window instead (see step 1).
@@ -51,7 +85,20 @@ Sanity check: the script prints `Wrote N entries`. Confirm the **summed worked
 time matches the deal's total in Productive** (Budgets → open the month) — this
 is the reliable reconciliation, not the entry count. If they differ, an entry
 is dated outside your window (widen it) or was added/removed in Productive
-since the last pull. For May 2026 it was 130 entries / 95:53.
+since the last pull. Known-good runs: May 2026 = 130 entries / 95:53;
+July 2026 = 90 entries / 76:20; August 2026 = 83 entries / 50:35
+(after 2026-09-02 cleanups moved 34:55 — incl. all of PCM2-324 — to the
+September deal).
+
+Don't run this before the month is closed out — a pull taken mid-month goes
+stale as entries land. July was first pulled on the 29th at 95 entries and
+gained 6 more before month end.
+
+Entries also move *between* deals after month end. The July deal read
+101 entries / 84:05 on Aug 4, but by Sep 1 eleven `PCM2-104` entries (7:45,
+dated Mar–Jun) had been moved onto the August deal, leaving July at 90 / 76:20.
+Always re-pull right before uploading and compare against the deal's *current*
+`worked_time` rather than an earlier run.
 
 ### 2. Collect the distinct JIRA keys
 
@@ -59,11 +106,43 @@ since the last pull. For May 2026 it was 130 entries / 95:53.
 node -e "const x=require('./data/<YYYY-MM>/raw/productive-entries.json'); const s=new Set(x.entries.map(e=>e.jira_key).filter(Boolean)); console.log([...s].sort().join('\n'))"
 ```
 
-Save the list — you'll paste it into the JIRA pull.
+This is a read-out for eyeballing the month's spread. Step 3 derives the same
+list itself via `--from-entries`, so you don't need to save it.
 
-### 3. Pull JIRA metadata via Claude Code + Atlassian MCP
+### 3. Pull JIRA metadata
 
-Open Claude Code in this repo and run a prompt like:
+```bash
+node scripts/pull-jira-issues.js data/<YYYY-MM>/raw/jira-issues.json \
+  --from-entries data/<YYYY-MM>/raw/productive-entries.json
+```
+
+Reads the distinct `jira_key` values out of step 1's dump, fetches each
+issue's `summary`, `status`, `issuetype`, `labels`, parent key + summary, and
+`timeoriginalestimate`, and writes `raw/jira-issues.json`. Batched JQL
+(`key in (K1, K2, …)`) in groups of 10 — the tested sweet spot.
+
+You can also pass keys explicitly instead of deriving them:
+
+```bash
+node scripts/pull-jira-issues.js data/<YYYY-MM>/raw/jira-issues.json PCM2-73 PCM2-104
+```
+
+Auth goes through `https://api.atlassian.com/ex/jira/{cloudId}/…`, with the
+`cloudId` resolved from `JIRA_BASE_URL/_edge/tenant_info` at startup. **Scoped
+API tokens silently return zero issues against the site URL** — no 401, no
+error — which is why the indirection exists. Same route as
+[`check-jira-api.js`](check-jira-api.js), so a green run there means this works
+too.
+
+The script prints `N requested, M returned` per batch and warns
+`⚠ not found in JIRA: …` for any key it couldn't resolve (typo in a Productive
+note, deleted issue). Those keys still reach step 5, which warns again and
+falls back to a minimal record.
+
+#### Fallback: Atlassian MCP
+
+If the `JIRA_*` credentials are unavailable, the same dump can be produced by
+hand with Claude Code + the Atlassian MCP. Run a prompt like:
 
 > For each of these JIRA keys: `<paste sorted list>`, fetch from Atlassian MCP
 > the `summary`, `status`, `issuetype`, `labels`, `parent.key`,
@@ -79,11 +158,11 @@ Open Claude Code in this repo and run a prompt like:
 > ]}
 > ```
 >
-> `estimate_seconds` is `timeoriginalestimate` converted to seconds (or `null`
-> if unset). Use `null` for any missing string field.
+> `estimate_seconds` is `timeoriginalestimate` as-is — JIRA already returns it
+> in seconds (or `null` if unset). Use `null` for any missing string field.
 
-Batching keeps each MCP call responsive; `key in (...)` with ~10 keys per batch
-is the tested sweet spot.
+Paste the sorted key list from step 2. Batching keeps each MCP call responsive;
+`key in (...)` with ~10 keys per batch is the tested sweet spot.
 
 ### 4. Pull lifetime totals per JIRA key (optional but recommended)
 
@@ -139,6 +218,7 @@ data/<YYYY-MM>/
     productive-entries.json    # step 1
     jira-issues.json           # step 3
     productive-totals.json     # step 4 (optional: lifetime minutes per JIRA key)
+                               #   (step 2 produces no file — it's a read-out)
   report.json                  # step 5, uploaded in step 6
 ```
 
@@ -175,7 +255,8 @@ fine — same JIRA keys overwrite with the latest number.
 
 - **Entry with no JIRA key and no note** falls into a `(person, service)`
   bucket — rare, but possible. Review shows up as an Unassigned PM item.
-- **Key in the note but not a real JIRA issue** (typo) → step 3 will omit it;
-  step 4 warns and uses a minimal fallback record. Fix in Productive and
-  re-run, or leave and let Stock reassign manually.
+- **Key in the note but not a real JIRA issue** (typo) → step 3 omits it and
+  warns `⚠ not found in JIRA: …`; step 5 warns again and uses a minimal
+  fallback record. Fix in Productive and re-run, or leave it and let Stock
+  reassign manually.
 - **Budget name with ampersand** must be quoted on the shell (`"… & …"`).
