@@ -75,6 +75,17 @@ git commit -m "..." && git push
 
 The migration lands on Vercel with the next deploy.
 
+## No preview deployments
+
+`web/vercel.json` turns off Git deployments for every branch except `main`
+(`git.deploymentEnabled`). The Preview environment's database variables
+point at the production Neon database. A working preview would therefore
+run `prisma migrate deploy` from an unmerged branch against production,
+read and write live data, and bill Neon compute on every visit. Use the
+local Docker stack (see [development.md](development.md)) to check a branch
+instead. Before turning previews back on, give Preview its own Neon branch
+and run migrations only when `VERCEL_ENV=production`.
+
 ## Domain
 
 In the plan this was targeted at `profi.ci` on Cloudways. Production
