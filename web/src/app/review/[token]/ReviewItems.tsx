@@ -8,7 +8,7 @@ import { PmShareIndicator } from "@/components/PmShareIndicator";
 import { ApprovalBreakdownBar } from "@/components/ApprovalBreakdownBar";
 import { ItemBreakdownCard } from "@/components/ItemBreakdownCard";
 import { JiraLink } from "@/components/JiraLink";
-import { overEstimateMinutes, ticketProgress } from "@/lib/ticket-progress";
+import { compareNullsLast, overEstimateMinutes, ticketProgress } from "@/lib/ticket-progress";
 import { ItemCard } from "./ItemCard";
 
 type ItemWithAssignments = ReportItem & {
@@ -182,16 +182,18 @@ export function ReviewItems({
           return b.workedMinutes - a.workedMinutes;
         case "worked-asc":
           return a.workedMinutes - b.workedMinutes;
-        case "over": {
-          const da = diff(a, previousMinutesByKey);
-          const db = diff(b, previousMinutesByKey);
-          return (db ?? -Infinity) - (da ?? -Infinity);
-        }
-        case "under": {
-          const da = diff(a, previousMinutesByKey);
-          const db = diff(b, previousMinutesByKey);
-          return (da ?? Infinity) - (db ?? Infinity);
-        }
+        case "over":
+          return compareNullsLast(
+            diff(a, previousMinutesByKey),
+            diff(b, previousMinutesByKey),
+            "desc",
+          );
+        case "under":
+          return compareNullsLast(
+            diff(a, previousMinutesByKey),
+            diff(b, previousMinutesByKey),
+            "asc",
+          );
         case "key":
           return (a.jiraKey ?? "~").localeCompare(b.jiraKey ?? "~");
       }

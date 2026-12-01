@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { overEstimateMinutes, ticketProgress } from "./ticket-progress";
+import { compareNullsLast, overEstimateMinutes, ticketProgress } from "./ticket-progress";
 
 describe("ticketProgress", () => {
   it("adds previously invoiced hours to this month before comparing", () => {
@@ -40,5 +40,16 @@ describe("ticketProgress", () => {
   it("sort key is positive when over", () => {
     const p = ticketProgress({ workedMinutes: 90, previousMinutes: 60, estimatedSeconds: 7200 });
     expect(overEstimateMinutes(p)).toBe(30);
+  });
+});
+
+describe("compareNullsLast", () => {
+  it("never returns NaN and keeps nulls last in both directions", () => {
+    const vals = [3, null, -2, null, 10];
+    const asc = [...vals].sort((a, b) => compareNullsLast(a, b, "asc"));
+    const desc = [...vals].sort((a, b) => compareNullsLast(a, b, "desc"));
+    expect(asc).toEqual([-2, 3, 10, null, null]);
+    expect(desc).toEqual([10, 3, -2, null, null]);
+    expect(compareNullsLast(null, null, "desc")).toBe(0);
   });
 });

@@ -58,7 +58,7 @@ only `report.json` is uploaded.
    per `jira_issue_id` (with the same note-regex fallback used at step 1),
    and writes `data/<YYYY-MM>/raw/productive-totals.json`. Optional — when
    absent, step 5 still runs but `total_worked_minutes` stays null and the
-   review page hides the "h total" line.
+   review page hides the "h logged in total" line.
 
 5. **Build the report** with
    [`scripts/build-report.js`](../scripts/build-report.js). The script:

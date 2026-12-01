@@ -75,6 +75,21 @@ export function ticketProgress({
 }
 
 /**
+ * Sort comparator for nullable numbers: nulls (no estimate) always go last,
+ * in either direction, and it never returns NaN.
+ */
+export function compareNullsLast(
+  x: number | null,
+  y: number | null,
+  direction: "asc" | "desc",
+): number {
+  if (x == null && y == null) return 0;
+  if (x == null) return 1;
+  if (y == null) return -1;
+  return direction === "asc" ? x - y : y - x;
+}
+
+/**
  * Sort key for "over / under budget" sorting: cumulative minus estimate.
  * null for tickets without an estimate.
  */

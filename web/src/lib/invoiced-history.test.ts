@@ -24,3 +24,13 @@ describe("onePerPeriod", () => {
     expect(ids).toEqual([7]);
   });
 });
+
+describe("onePerPeriod by month", () => {
+  it("collapses copies of the same month that start on different days", () => {
+    const ids = onePerPeriod([
+      { id: 1, periodStart: d("2026-03-01"), reviewedAt: d("2026-04-05") },
+      { id: 2, periodStart: d("2026-03-02"), reviewedAt: d("2026-04-09") },
+    ]);
+    expect(ids).toEqual([2]);
+  });
+});

@@ -174,7 +174,7 @@ Pulls every Productive time entry for Stock's company (`PRODUCTIVE_STOCK_COMPANY
 dated on or before `--before` (inclusive — use the report's period end),
 groups by JIRA key, and writes a `{ totals: { KEY: minutes } }` JSON.
 Without `--before`, time logged after the month leaks into that month's
-totals; the script warns when it's missing. This becomes the "h total" reference shown next to each JIRA item's
+totals; the script warns when it's missing. This becomes the "h logged in total" reference shown next to each JIRA item's
 monthly worked time on the review page — useful for tickets that span more
 than one invoiced month. You can override the company id by passing it
 explicitly: `node scripts/pull-productive-totals.js 1055199 path/to/out.json`.
